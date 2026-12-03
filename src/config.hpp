@@ -10,10 +10,11 @@ namespace lcdhat {
 
 struct Config {
     int rotation = 0;          // 0, 90, 180, 270 (clockwise, applied in software)
-    int dim_after = 45;        // seconds without input before dimming, 0 = never
+    int dim_after = 90;        // seconds without input before dimming, 0 = never
     int off_after = 300;       // seconds without input before backlight off, 0 = never
-    int dim_level = 25;        // brightness in percent while dimmed
+    int dim_level = 50;        // brightness in percent while dimmed
     bool keep_awake = false;   // never dim or blank
+    std::string theme = "high";  // "high" contrast or "soft" (see draw.cpp)
     std::vector<std::string> agents{"claude", "codex", "cursor-agent", "kimi", "muse", "junie"};
     bool weather = true;
     std::string weather_location;     // empty: located by IP address

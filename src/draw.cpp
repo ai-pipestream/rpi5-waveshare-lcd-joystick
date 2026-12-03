@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <string>
 
 namespace lcdhat {
 namespace {
@@ -30,7 +31,67 @@ Sky sky_of(int code) {
     return Sky::Cloudy;
 }
 
+struct Palette {
+    const char *name;
+    uint32_t bg, panel, raised, border, text, soft, dim, faint, accent, good, warn, bad, purple, cyan, bad_bg;
+    bool heavy;  // draw regular-weight text bold (condensed) and hint fully
+};
+
+const Palette kThemes[] = {
+    // name    bg        panel     raised    border    text      soft      dim       faint
+    {"high", 0x000000, 0x161616, 0x2e2e2e, 0x444444, 0xffffff, 0xf2f2f2, 0xd4d8de, 0xa8aeb6,
+     // accent  good      warn      bad       purple    cyan      bad_bg
+     0x2a8cff, 0x22e05c, 0xffc400, 0xff3838, 0xc77dff, 0x00d8ff, 0x5c0a0e, true},
+    {"soft", 0x101418, 0x161b22, 0x21262d, 0x30363d, 0xe6edf3, 0xc9d1d9, 0x8b949e, 0x5a6370,
+     0x4493f8, 0x3fb950, 0xf0b429, 0xff5c5c, 0xbc8cff, 0x39c5cf, 0x3d1a1d, false},
+};
+const Palette *g_theme = &kThemes[0];
+
 }  // namespace
+
+namespace col {
+uint32_t bg, panel, raised, border, text, soft, dim, faint, accent, good, warn, bad, purple, cyan, bad_bg;
+}  // namespace col
+
+bool set_theme(const std::string &name) {
+    for (const auto &p : kThemes) {
+        if (name != p.name) continue;
+        g_theme = &p;
+        col::bg = p.bg;
+        col::panel = p.panel;
+        col::raised = p.raised;
+        col::border = p.border;
+        col::text = p.text;
+        col::soft = p.soft;
+        col::dim = p.dim;
+        col::faint = p.faint;
+        col::accent = p.accent;
+        col::good = p.good;
+        col::warn = p.warn;
+        col::bad = p.bad;
+        col::purple = p.purple;
+        col::cyan = p.cyan;
+        col::bad_bg = p.bad_bg;
+        return true;
+    }
+    return false;
+}
+
+const std::string &theme_name() {
+    static std::string n;
+    n = g_theme->name;
+    return n;
+}
+
+const char *next_theme(const std::string &name) {
+    size_t n = sizeof kThemes / sizeof kThemes[0];
+    for (size_t i = 0; i < n; ++i)
+        if (name == kThemes[i].name) return kThemes[(i + 1) % n].name;
+    return kThemes[0].name;
+}
+
+// Make sure the colours are set even if nobody calls set_theme().
+[[maybe_unused]] static const bool g_theme_init = set_theme("high");
 
 uint32_t level_color(double frac, double warn_at, double bad_at) {
     if (frac >= bad_at) return col::bad;
@@ -42,7 +103,8 @@ Painter::Painter(cairo_t *cr, const std::string &family) : cr_(cr), family_(fami
     ctx_ = pango_cairo_create_context(cr_);
     cairo_font_options_t *fo = cairo_font_options_create();
     cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
-    cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_SLIGHT);
+    // Full hinting snaps DejaVu's stems to whole pixels: crisper, darker text.
+    cairo_font_options_set_hint_style(fo, g_theme->heavy ? CAIRO_HINT_STYLE_FULL : CAIRO_HINT_STYLE_SLIGHT);
     cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_ON);
     pango_cairo_context_set_font_options(ctx_, fo);
     cairo_font_options_destroy(fo);
@@ -102,8 +164,12 @@ PangoLayout *Painter::layout(const std::string &s, const TextStyle &st) {
     PangoFontDescription *fd = pango_font_description_new();
     pango_font_description_set_family(fd, st.mono ? "DejaVu Sans Mono" : family_.c_str());
     pango_font_description_set_absolute_size(fd, st.px * PANGO_SCALE);
-    pango_font_description_set_weight(fd, st.bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
-    if (st.condensed) pango_font_description_set_stretch(fd, PANGO_STRETCH_CONDENSED);
+    // In the high-contrast theme regular text is drawn bold condensed: about the
+    // same width as regular, but with stems thick enough to read as solid white
+    // instead of anti-aliased grey at 11-12 px.
+    bool heavy = g_theme->heavy && !st.bold && !st.mono;
+    pango_font_description_set_weight(fd, (st.bold || heavy) ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+    if (st.condensed || heavy) pango_font_description_set_stretch(fd, PANGO_STRETCH_CONDENSED);
     pango_layout_set_font_description(l, fd);
     pango_font_description_free(fd);
     if (st.max_w > 0) {
@@ -220,7 +286,7 @@ void Painter::cloud(double cx, double cy, double s, uint32_t rgb) {
 
 void Painter::weather_icon(double cx, double cy, double size, int code, bool night) {
     Sky sky = sky_of(code);
-    const uint32_t sun_c = 0xf5c542, moon_c = 0xd7dce3, cloud_c = 0xc9d1d9, dark_c = 0x8b949e;
+    const uint32_t sun_c = col::warn, moon_c = col::soft, cloud_c = col::soft, dark_c = col::faint;
     auto celestial = [&](double x, double y, double r) {
         if (night) {
             dot(x, y, r, moon_c);
@@ -264,7 +330,7 @@ void Painter::weather_icon(double cx, double cy, double size, int code, bool nig
             } else if (sky == Sky::Snow) {
                 for (int i = 0; i < 3; ++i)
                     dot(cx - size * 0.2 + i * size * 0.2, cy + size * 0.27 + (i % 2) * size * 0.08, size * 0.05,
-                        0xffffff);
+                        col::text);
             } else {
                 set_rgb(cr_, sun_c, 1);
                 cairo_move_to(cr_, cx + size * 0.02, cy + size * 0.08);

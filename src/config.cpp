@@ -54,6 +54,7 @@ void apply_settings(Config &c, const std::map<std::string, std::string> &kv) {
         else if (k == "off_after") c.off_after = to_int(v, c.off_after);
         else if (k == "dim_level") c.dim_level = to_int(v, c.dim_level);
         else if (k == "keep_awake") c.keep_awake = to_bool(v);
+        else if (k == "theme") c.theme = lower(v);
         else if (k == "agents") c.agents = split_ws(v);
         else if (k == "weather") c.weather = to_bool(v);
         else if (k == "weather_location") c.weather_location = v;
@@ -100,7 +101,7 @@ void Config::load_state() {
     if (!read_file(state_path, text)) return;
     auto kv = parse_kv(text);
     std::map<std::string, std::string> allowed;
-    for (const char *k : {"rotation", "dim_after", "off_after", "keep_awake"})
+    for (const char *k : {"rotation", "dim_after", "off_after", "keep_awake", "theme"})
         if (kv.count(k)) allowed[k] = kv[k];
     apply_settings(*this, allowed);
 }
@@ -117,7 +118,8 @@ void Config::save_state() const {
         << "rotation = " << rotation << "\n"
         << "dim_after = " << dim_after << "\n"
         << "off_after = " << off_after << "\n"
-        << "keep_awake = " << (keep_awake ? "yes" : "no") << "\n";
+        << "keep_awake = " << (keep_awake ? "yes" : "no") << "\n"
+        << "theme = " << theme << "\n";
     out.close();
     std::rename(tmp.c_str(), state_path.c_str());
 }

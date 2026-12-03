@@ -11,23 +11,20 @@
 
 namespace lcdhat {
 
-// Same palette as ai-rpi-touch-kiosk.
+// The palette lives in one table per theme (draw.cpp) and is switched at
+// runtime with set_theme(). Everything draws with these names.
 namespace col {
-constexpr uint32_t bg = 0x101418;
-constexpr uint32_t panel = 0x161b22;
-constexpr uint32_t raised = 0x21262d;
-constexpr uint32_t border = 0x30363d;
-constexpr uint32_t text = 0xe6edf3;
-constexpr uint32_t soft = 0xc9d1d9;
-constexpr uint32_t dim = 0x8b949e;
-constexpr uint32_t faint = 0x5a6370;
-constexpr uint32_t accent = 0x4493f8;
-constexpr uint32_t good = 0x3fb950;
-constexpr uint32_t warn = 0xf0b429;
-constexpr uint32_t bad = 0xff5c5c;
-constexpr uint32_t purple = 0xbc8cff;
-constexpr uint32_t cyan = 0x39c5cf;
+extern uint32_t bg, panel, raised, border;  // backgrounds, darkest first
+extern uint32_t text, soft, dim, faint;      // text, brightest first
+extern uint32_t accent, good, warn, bad, purple, cyan;
+extern uint32_t bad_bg;                       // background of a destructive soft key
 }  // namespace col
+
+// "high" (default): true black, white text, saturated accents, bold type with
+// full hinting. "soft": the original dark-grey look of ai-rpi-touch-kiosk.
+bool set_theme(const std::string &name);  // false (and no change) if unknown
+const std::string &theme_name();
+const char *next_theme(const std::string &name);
 
 enum class Align { Left, Center, Right };
 

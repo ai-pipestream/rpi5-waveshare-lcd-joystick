@@ -497,6 +497,8 @@ std::vector<App::Item> App::items(ListId id) {
             std::string t = cfg_.off_after == 0 ? "Never" : std::to_string(cfg_.off_after / 60) + " min";
             if (cfg_.off_after > 0 && cfg_.off_after < 60) t = std::to_string(cfg_.off_after) + " s";
             v.push_back({"timeout", "Screen off after", "idle time before backlight off", t});
+            v.push_back({"theme", "Contrast", "high: white on black; soft: greys",
+                         cfg_.theme == "high" ? "High" : "Soft"});
             v.push_back({"rotate", "Rotate screen", "if the picture is sideways", std::to_string(cfg_.rotation) + "°"});
             v.push_back({"power", "Power & services", "reboot, shut down, restart", "›"});
             v.push_back({"about", "About this panel", std::string("lcdhat ") + VERSION, "›"});
@@ -691,6 +693,10 @@ void App::activate(const Item &it, ListId from) {
             for (size_t i = 0; i < 5; ++i)
                 if (steps[i] == cfg_.off_after) next = steps[(i + 1) % 5];
             cfg_.off_after = next;
+            cfg_.save_state();
+        } else if (it.id == "theme") {
+            cfg_.theme = next_theme(cfg_.theme);
+            set_theme(cfg_.theme);
             cfg_.save_state();
         } else if (it.id == "rotate") {
             cfg_.rotation = (cfg_.rotation + 90) % 360;
@@ -962,7 +968,7 @@ void App::draw_softkeys(Painter &p) {
             p.text(x + w / 2.0, cy - 6, std::to_string(i + 1), st(10, col::raised, true, Align::Center));
             continue;
         }
-        uint32_t bgc = s.color[i] == col::bad ? 0x3d1a1d : col::raised;
+        uint32_t bgc = s.color[i] == col::bad ? col::bad_bg : col::raised;
         if (down && !(i == 2 && confirm_hold)) bgc = s.color[i] == col::bad ? col::bad : col::accent;
         p.fill_round(x, y, w + 10, h, 7, bgc);  // runs off the right edge: a tab
         if (i == 2 && confirm_hold) {

@@ -7,6 +7,7 @@
 
 #include "app.hpp"
 #include "config.hpp"
+#include "draw.hpp"
 #include "input.hpp"
 
 #include <curl/curl.h>
@@ -131,6 +132,11 @@ int main(int argc, char **argv) {
     std::string err;
     if (!cfg.load(config_path, err)) std::fprintf(stderr, "lcdhat: %s\n", err.c_str());
     cfg.load_state();
+    if (!set_theme(cfg.theme)) {
+        std::fprintf(stderr, "lcdhat: unknown theme '%s', using high\n", cfg.theme.c_str());
+        cfg.theme = "high";
+        set_theme(cfg.theme);
+    }
     curl_global_init(CURL_GLOBAL_DEFAULT);
 
     int rc;

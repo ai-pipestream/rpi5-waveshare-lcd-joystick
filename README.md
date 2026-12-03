@@ -175,11 +175,12 @@ process (SIGTERM, only for processes owned by the panel's user). A confirm
 screen nobody touches cancels itself after 20 seconds.
 
 **MENU** (KEY1): keep screen on, screen-off timeout (1, 5, 15, 60 min, never),
-rotate the picture in 90-degree steps, Power & services, About.
+contrast (High or Soft), rotate the picture in 90-degree steps, Power &
+services, About.
 
-**Backlight**: after 45 s without a key press the picture dims (the HAT's
-backlight pin is on/off only, so dimming darkens the image), after 5 min the
-backlight goes off. KEY3 on a tile switches it off at once. Any key wakes the
+**Backlight**: after 90 s without a key press the picture dims to half (the
+HAT's backlight pin is on/off only, so dimming darkens the image), after 5 min
+the backlight goes off. KEY3 on a tile switches it off at once. Any key wakes the
 screen, and that wake-up press does nothing else. When a Claude Code session
 goes idle the screen wakes and shows a notice for 15 s.
 
@@ -210,14 +211,32 @@ goes idle the screen wakes and shows a notice for 15 s.
 ## Configuration
 
 `/etc/lcdhat.conf` (copied from `extras/lcdhat.conf`, commented there):
-rotation, dim/off timeouts, dim level, which agents to look for (default
+`theme`, rotation, dim/off timeouts, dim level, which agents to look for (default
 `claude codex cursor-agent kimi muse junie`), weather location and units, and
 `services`: units shown on the System tile and restartable from POWER
 (default `tailscaled`). Prefix a user unit with `user:`, for example
 `services = tailscaled user:lanthorn-junie`; those run as the service user
 without sudo. Rerun `install.sh` after changing `services` so the sudoers rule
-matches. Rotation, timeout and
-keep-awake changed from the on-screen menu are saved in `/var/lib/lcdhat/state`.
+matches. Rotation, timeout,
+keep-awake and contrast changed from the on-screen menu are saved in
+`/var/lib/lcdhat/state`.
+
+### Colours
+
+All colours come from one table per theme in `src/draw.cpp` (`kThemes`), and
+`theme =` in `lcdhat.conf` or MENU > Contrast switches between them:
+
+| | high (default) | soft |
+|---|---|---|
+| background | `#000000` | `#101418` |
+| primary text | `#ffffff` | `#e6edf3` |
+| values, second tier | `#f2f2f2` | `#c9d1d9` |
+| secondary text | `#d4d8de` | `#8b949e` |
+| tertiary text | `#a8aeb6` | `#5a6370` |
+| accent / good / warn / bad | `#2a8cff` `#22e05c` `#ffc400` `#ff3838` | `#4493f8` `#3fb950` `#f0b429` `#ff5c5c` |
+| type | regular text drawn bold condensed, full hinting | regular weight, slight hinting |
+
+The high theme exists because the soft one looked grey on the real panel.
 
 ## How it finds things
 
@@ -260,6 +279,15 @@ panel tells you whether the panel works.
   here: the driver always reports the panel as connected.
 - **Picture sideways or upside down, or the key labels are on the wrong side**:
   MENU > Rotate screen, or `rotation =` in `/etc/lcdhat.conf`.
+- **Still looks washed out**: the init sequence is Waveshare's, and its gamma
+  tables (E0/E1) match the ones in Pimoroni's driver for the same class of
+  240x240 ST7789 IPS panel; the two differ only in VCOM (0xBB: Waveshare 0x19,
+  Pimoroni 0x37) and gate voltages (0xB7). You can try a value live, without a
+  reboot: `echo "bb 37" | sudo tee /sys/kernel/debug/dri/N/command`, where
+  `/dev/dri/lcdhat` points at `cardN`. It is undone the next time the screen
+  wakes or the Pi boots, because the driver resets the panel and replays the
+  firmware file. To keep a value, edit the `0xbb` line in
+  `extras/waveshare-1in3-lcd-hat.txt`, rerun `install.sh` and reboot.
 - **Colours look inverted**: remove the `0x21` line (INVON) from
   `extras/waveshare-1in3-lcd-hat.txt` and rerun `install.sh`.
 - **"another process holds DRM master"**: a compositor or the boot splash has
