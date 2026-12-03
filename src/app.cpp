@@ -155,6 +155,7 @@ bool App::init(bool headless, std::string &err) {
     bs.location = cfg_.weather_location;
     bs.units = cfg_.weather_units;
     bs.refresh_min = cfg_.weather_refresh;
+    bs.services = cfg_.services;
     bg_.start(bs, wake_fd_);
     last_input_ = now_ms();
     return true;
@@ -502,8 +503,17 @@ std::vector<App::Item> App::items(ListId id) {
             break;
         }
         case ListId::Power: {
-            for (const auto &s : cfg_.services)
-                v.push_back({"restart:" + s, "Restart " + s, "systemctl restart " + s, ""});
+            for (const auto &s : cfg_.services) {
+                bool user = starts_with(s, "user:");
+                std::string name = user ? s.substr(5) : s;
+                std::string state = "?";
+                for (const auto &[n, st] : bgs_.services)
+                    if (n == s) state = st;
+                Item it{"restart:" + s, "Restart " + name,
+                        std::string(user ? "systemctl --user restart " : "systemctl restart ") + name, state};
+                it.right_color = state == "active" ? col::good : col::warn;
+                v.push_back(it);
+            }
             Item r{"reboot", "Reboot", sys_.hostname, ""};
             r.title_color = col::warn;
             v.push_back(r);
@@ -695,6 +705,7 @@ void App::activate(const Item &it, ListId from) {
                 {"lcdhat", std::string(VERSION) + "  github.com/ai-pipestream/rpi5-waveshare-lcd-joystick"},
                 {"Panel", headless_ ? "headless" : display_.card_path() + " " + std::to_string(W) + "x" + std::to_string(H)},
                 {"Rotation", std::to_string(cfg_.rotation) + "°"},
+                {"Bootloader", bgs_.bootloader.empty() ? "unknown" : bgs_.bootloader},
                 {"Inputs", input_.describe()},
                 {"Config", cfg_.config_path},
                 {"State", cfg_.state_path},
@@ -712,10 +723,20 @@ void App::activate(const Item &it, ListId from) {
     if (from == ListId::Power) {
         if (starts_with(it.id, "restart:")) {
             std::string svc = it.id.substr(8);
-            confirm("Restart " + svc + "?", "Runs systemctl restart " + svc + ".", "HOLD", [this, svc] {
-                privileged({"/usr/bin/systemctl", "restart", svc}, svc + " restarted", "Restart failed");
-                toast("Restarting " + svc + "...", col::accent, 10000);
-            });
+            bool user = starts_with(svc, "user:");
+            std::string name = user ? svc.substr(5) : svc;
+            confirm("Restart " + name + "?", std::string("Runs systemctl ") + (user ? "--user " : "") + "restart " + name + ".",
+                    "HOLD", [this, user, name] {
+                        if (user) {
+                            auto argv = Background::user_systemctl();
+                            argv.push_back("restart");
+                            argv.push_back(name);
+                            bg_.run_job(argv, name + " restarted", "Restart failed");
+                        } else {
+                            privileged({"/usr/bin/systemctl", "restart", name}, name + " restarted", "Restart failed");
+                        }
+                        toast("Restarting " + name + "...", col::accent, 10000);
+                    });
         } else if (it.id == "reboot" || it.id == "poweroff") {
             bool reboot = it.id == "reboot";
             int busy = 0;
@@ -811,6 +832,9 @@ std::vector<std::pair<std::string, uint32_t>> App::alerts() const {
     if (tc == col::warn) a.push_back({tt, tc});
     if (bgs_.ts.installed && bgs_.ts.ok && bgs_.ts.state != "Running")
         a.push_back({"tailscale " + lower(bgs_.ts.state), col::warn});
+    for (const auto &[name, state] : bgs_.services)
+        if (state != "active" && state != "unknown")
+            a.push_back({(starts_with(name, "user:") ? name.substr(5) : name) + " " + state, col::warn});
     if (sys_.reboot_required) a.push_back({"reboot required", col::warn});
     return a;
 }
@@ -1305,28 +1329,39 @@ void App::draw_weather(Painter &p) {
 
 void App::draw_system(Painter &p) {
     int y = CY;
-    TextStyle m = st(11, col::dim, false, Align::Left, CWID);
-    m.lines = 2;
-    int h = 0;
-    p.text(CX, y, sys_.model.empty() ? "Linux" : sys_.model, m, &h);
-    y += h + 4;
+    p.text(CX, y, sys_.model.empty() ? "Linux" : sys_.model, st(11, col::dim, false, Align::Left, CWID));
+    y += 15;
     p.text(CX, y, sys_.os_name, st(13, col::text, true, Align::Left, CWID));
     y += 18;
     p.text(CX, y, sys_.kernel + " " + sys_.arch, st(11, col::soft, false, Align::Left, CWID));
-    y += 20;
+    y += 19;
     auto kv = [&](const std::string &k, const std::string &v, uint32_t c) {
         p.text(CX, y, k, st(11.5, col::dim, true));
         p.text(CR, y, v, st(11.5, c, true, Align::Right, CWID - 60));
         y += 18;
     };
-    kv("Uptime", human_duration(sys_.uptime_s), col::text);
-    kv("Processes", std::to_string(sys_.procs) + " (" + std::to_string(sys_.running) + " running)", col::text);
-    kv("CPUs", std::to_string(sys_.ncpu) + " × " + fmt("%.1f GHz", sys_.max_mhz / 1000), col::text);
-    if (!bgs_.bootloader.empty()) kv("Bootloader", bgs_.bootloader.substr(0, 10), col::text);
+    kv("Uptime", human_duration(sys_.uptime_s) + " · " + std::to_string(sys_.procs) + " procs", col::text);
     uint32_t c;
     std::string tt = throttle_text(c);
     kv("Power", tt, c);
     kv("Reboot", sys_.reboot_required ? "required" : "not needed", sys_.reboot_required ? col::warn : col::dim);
+    y += 3;
+    p.text(CX, y, "SERVICES", st(10.5, col::faint, true));
+    y += 15;
+    if (bgs_.services.empty()) {
+        p.text(CX, y, cfg_.services.empty() ? "none configured" : "checking...", st(11.5, col::dim));
+        return;
+    }
+    for (const auto &[name, state] : bgs_.services) {
+        if (y > H - 18) break;
+        bool ok = state == "active";
+        bool user = starts_with(name, "user:");
+        uint32_t sc = ok ? col::good : (state == "activating" || state == "reloading") ? col::warn : col::bad;
+        p.dot(CX + 4, y + 8, 4, sc);
+        int rw = p.text(CR, y + 1, state, st(11, ok ? col::dim : sc, true, Align::Right));
+        p.text(CX + 14, y, (user ? name.substr(5) + " (user)" : name), st(12, col::text, false, Align::Left, CWID - 20 - rw));
+        y += 18;
+    }
 }
 
 void App::draw_list(Painter &p, Layer &l) {

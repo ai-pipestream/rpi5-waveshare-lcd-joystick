@@ -111,6 +111,7 @@ services=$(sed -n 's/^[[:space:]]*services[[:space:]]*=\(.*\)$/\1/p' /etc/lcdhat
 [[ -n ${services// /} ]] || services=tailscaled
 cmds="/usr/bin/systemctl reboot, /usr/bin/systemctl poweroff"
 for s in $services; do
+    [[ $s == user:* ]] && continue  # user units restart without sudo
     [[ $s =~ ^[A-Za-z0-9@._-]+$ ]] || { echo "skipping odd service name '$s'"; continue; }
     cmds+=", /usr/bin/systemctl restart $s"
 done

@@ -202,16 +202,21 @@ goes idle the screen wakes and shows a notice for 15 s.
   Tailscale address and peers online, other interfaces.
 - **Weather**: now and three days from wttr.in, located by IP address unless
   `weather_location` is set; Fahrenheit in the US, Celsius elsewhere.
-- **System**: model, OS, kernel, uptime, processes, bootloader date, power
-  state, whether a reboot is pending.
+- **System**: model, OS, kernel, uptime and process count, power state,
+  whether a reboot is pending, and the state of the services listed in
+  `lcdhat.conf` (system units, and user units such as an agent supervisor).
+  KEY2 **POWER** restarts any of them, reboots or shuts down.
 
 ## Configuration
 
 `/etc/lcdhat.conf` (copied from `extras/lcdhat.conf`, commented there):
 rotation, dim/off timeouts, dim level, which agents to look for (default
-`claude codex cursor-agent kimi muse junie`), weather location and units,
-services the Power menu may restart (default `tailscaled`; rerun
-`install.sh` after changing it so sudoers matches). Rotation, timeout and
+`claude codex cursor-agent kimi muse junie`), weather location and units, and
+`services`: units shown on the System tile and restartable from POWER
+(default `tailscaled`). Prefix a user unit with `user:`, for example
+`services = tailscaled user:lanthorn-junie`; those run as the service user
+without sudo. Rerun `install.sh` after changing `services` so the sudoers rule
+matches. Rotation, timeout and
 keep-awake changed from the on-screen menu are saved in `/var/lib/lcdhat/state`.
 
 ## How it finds things
@@ -257,8 +262,10 @@ panel tells you whether the panel works.
   MENU > Rotate screen, or `rotation =` in `/etc/lcdhat.conf`.
 - **Colours look inverted**: remove the `0x21` line (INVON) from
   `extras/waveshare-1in3-lcd-hat.txt` and rerun `install.sh`.
-- **"another process holds DRM master"**: a compositor grabbed the panel; check
-  that `/etc/udev/rules.d/99-lcdhat.rules` is installed and reboot.
+- **"another process holds DRM master"**: a compositor or the boot splash has
+  the panel. The unit starts after plymouth, and systemd restarts lcdhat every
+  3 s until it can draw. If it persists, check that
+  `/etc/udev/rules.d/99-lcdhat.rules` is installed and reboot.
 - **Keys do nothing**: `grep -A4 button@ /proc/bus/input/devices` should list
   eight gpio-keys devices; `journalctl -u lcdhat | grep input` shows which
   devices lcdhat opened.
@@ -277,5 +284,12 @@ src/draw.cpp        Cairo/Pango helpers, bars, sparklines, weather icons
 extras/             panel init sequence, config.txt block, udev rule, lcdhat.conf
 systemd/            lcdhat.service
 ```
+
+The data side (`sysstats`, `agents`, `background`) knows nothing about the
+panel, and the UI draws into an ordinary Cairo image surface; only
+`display.cpp` touches KMS. `--shots` runs everything with no panel at all, and
+another output (a different panel, or an e-paper display with its own layout)
+would replace `display.cpp` and the drawing code without touching the data
+side.
 
 License: Apache 2.0.

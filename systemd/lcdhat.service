@@ -2,7 +2,8 @@
 Description=Waveshare 1.3inch LCD HAT status panel (lcdhat)
 Documentation=https://github.com/ai-pipestream/rpi5-waveshare-lcd-joystick
 Wants=network-online.target
-After=network-online.target systemd-udevd.service
+# plymouth holds DRM master on every card while the boot splash runs.
+After=network-online.target systemd-udevd.service plymouth-quit.service plymouth-quit-wait.service
 # The panel's DRM device can appear a little after the service starts; keep retrying.
 StartLimitIntervalSec=0
 

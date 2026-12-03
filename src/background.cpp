@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <chrono>
 #include <cstdlib>
+#include <map>
 #include <sstream>
 
 namespace lcdhat {
@@ -172,8 +173,9 @@ void Background::loop() {
             poll_tailscale();
             next_ts = now + 10000;
         }
-        if (now >= next_thr) {
+        if (now >= next_thr || ts_forced) {
             poll_throttled();
+            poll_services();
             next_thr = now + 10000;
         }
         if (s_.weather && (now >= next_weather || weather_forced)) {
@@ -289,6 +291,32 @@ void Background::poll_throttled() {
     if (r.status == 0 && eq != std::string::npos) v = trim(r.out.substr(eq + 1));
     std::lock_guard<std::mutex> lk(m_);
     data_.throttled = v;
+}
+
+std::vector<std::string> Background::user_systemctl() {
+    return {"env", "XDG_RUNTIME_DIR=/run/user/" + std::to_string(getuid()), "systemctl", "--user"};
+}
+
+void Background::poll_services() {
+    std::vector<std::string> sys, user;
+    for (const auto &s : s_.services) (starts_with(s, "user:") ? user : sys).push_back(s);
+    std::map<std::string, std::string> state;
+    auto query = [&](const std::vector<std::string> &names, bool is_user) {
+        if (names.empty()) return;
+        std::vector<std::string> argv = is_user ? user_systemctl() : std::vector<std::string>{"systemctl"};
+        argv.push_back("is-active");
+        for (const auto &n : names) argv.push_back(is_user ? n.substr(5) : n);
+        auto r = run_capture(argv, 4000);
+        std::istringstream in(r.out);
+        std::string line;
+        for (const auto &n : names) state[n] = std::getline(in, line) ? trim(line) : "unknown";
+    };
+    query(sys, false);
+    query(user, true);
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto &s : s_.services) out.push_back({s, state.count(s) ? state[s] : "unknown"});
+    std::lock_guard<std::mutex> lk(m_);
+    data_.services = out;
 }
 
 void Background::poll_weather() {

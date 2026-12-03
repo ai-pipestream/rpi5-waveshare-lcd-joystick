@@ -53,6 +53,8 @@ struct BgSnapshot {
     bool tmux_running = false;
     Tailscale ts;
     std::string throttled;  // "0x0", "" if unknown
+    // configured services and their systemctl is-active state ("user:x" = user unit)
+    std::vector<std::pair<std::string, std::string>> services;
     Weather weather;
     std::string bootloader;
 };
@@ -68,6 +70,7 @@ public:
         bool weather = true;
         std::string location, units;
         int refresh_min = 30;
+        std::vector<std::string> services;
     };
     void start(const Settings &s, int wake_fd);
     void stop();
@@ -78,6 +81,8 @@ public:
     void run_job(const std::vector<std::string> &argv, const std::string &ok_text,
                  const std::string &fail_text);
     std::vector<JobResult> take_results();
+    // argv prefix to reach the service user's systemd instance
+    static std::vector<std::string> user_systemctl();
 
 private:
     void loop();
@@ -85,6 +90,7 @@ private:
     void poll_tmux();
     void poll_tailscale();
     void poll_throttled();
+    void poll_services();
     void poll_weather();
     void wake();
 
