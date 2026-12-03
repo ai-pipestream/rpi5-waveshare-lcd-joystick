@@ -1,0 +1,23 @@
+[Unit]
+Description=Waveshare 1.3inch LCD HAT status panel (lcdhat)
+Documentation=https://github.com/ai-pipestream/rpi5-waveshare-lcd-joystick
+Wants=network-online.target
+After=network-online.target systemd-udevd.service
+# The panel's DRM device can appear a little after the service starts; keep retrying.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Runs as the agent user so it can see that user's tmux sessions and Claude
+# session state. install.sh fills in the user.
+User=@USER@
+SupplementaryGroups=video input render
+ExecStart=/usr/local/bin/lcdhat --config /etc/lcdhat.conf
+Restart=always
+RestartSec=3
+RuntimeDirectory=lcdhat
+StateDirectory=lcdhat
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

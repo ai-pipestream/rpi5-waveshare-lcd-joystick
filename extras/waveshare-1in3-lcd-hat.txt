@@ -1,0 +1,28 @@
+# ST7789VW initialisation for the Waveshare 1.3inch LCD HAT (240x240 IPS).
+# Register values are the ones in Waveshare's own demo code for this HAT.
+#
+# install.sh compiles this file into /lib/firmware/waveshare-1in3-lcd-hat.bin,
+# the format the kernel's panel-mipi-dbi driver loads for the compatible
+# "waveshare-1in3-lcd-hat" (see config.txt.snippet).
+#
+# One command per line: COMMAND [PARAMETER ...] in hex. "delay MS" waits.
+# The driver pulses RESET before running these and sets the column/row
+# window itself, so 0x2a/0x2b/0x2c are not needed here.
+
+0x36 0x70                       # MADCTL: MX|MV|ML, the orientation Waveshare's demos use
+0x3a 0x05                       # COLMOD: 16 bits per pixel, RGB565
+0xb2 0x0c 0x0c 0x00 0x33 0x33   # PORCTRL: porch setting
+0xb7 0x35                       # GCTRL: gate control
+0xbb 0x19                       # VCOMS
+0xc0 0x2c                       # LCMCTRL
+0xc2 0x01                       # VDVVRHEN
+0xc3 0x12                       # VRHS
+0xc4 0x20                       # VDVS
+0xc6 0x0f                       # FRCTRL2: 60 Hz
+0xd0 0xa4 0xa1                  # PWCTRL1
+0xe0 0xd0 0x04 0x0d 0x11 0x13 0x2b 0x3f 0x54 0x4c 0x18 0x0d 0x0b 0x1f 0x23   # positive gamma
+0xe1 0xd0 0x04 0x0c 0x11 0x13 0x2c 0x3f 0x44 0x51 0x2f 0x1f 0x1f 0x20 0x23   # negative gamma
+0x21                            # INVON: IPS panels need inversion on
+0x11                            # SLPOUT
+delay 120
+0x29                            # DISPON

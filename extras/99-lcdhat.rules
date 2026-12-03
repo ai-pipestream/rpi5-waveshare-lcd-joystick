@@ -1,0 +1,7 @@
+# Keep the Waveshare LCD HAT's DRM card out of the desktop seat.
+#
+# Without this, labwc/wlroots (and any other compositor) treats the SPI panel as
+# a second monitor, takes DRM master on it and lcdhat cannot draw. wlroots skips
+# cards whose ID_SEAT is not its own seat, and removing the seat tags stops
+# logind from creating a seat for it. /dev/dri/lcdhat is a stable name.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="panel-mipi-dbi-spi", TAG-="seat", TAG-="master-of-seat", ENV{ID_SEAT}="seat-lcdhat", SYMLINK+="dri/lcdhat"

@@ -1,0 +1,19 @@
+[all]
+# Waveshare 1.3inch LCD HAT: ST7789VW 240x240 on SPI0 CE0 via the kernel's
+# panel-mipi-dbi DRM driver (init sequence in /lib/firmware/waveshare-1in3-lcd-hat.bin).
+# DC=GPIO25 RST=GPIO27 BL=GPIO24. MISO is not wired, hence write-only.
+dtoverlay=mipi-dbi-spi,spi0-0,speed=40000000,write-only
+dtparam=compatible=waveshare-1in3-lcd-hat\0panel-mipi-dbi-spi
+dtparam=width=240,height=240,width-mm=23,height-mm=23
+dtparam=reset-gpio=27,dc-gpio=25,backlight-gpio=24
+# Joystick and KEY1-KEY3 as gpio-keys (active low, internal pull-up by default).
+# BTN_DPAD_* (544-547) and BTN_TRIGGER_HAPPY1-4 (704-707) are not keyboard keys,
+# so a desktop session ignores them; lcdhat reads and grabs these devices.
+dtoverlay=gpio-key,gpio=6,keycode=544,label=JOY_UP
+dtoverlay=gpio-key,gpio=19,keycode=545,label=JOY_DOWN
+dtoverlay=gpio-key,gpio=5,keycode=546,label=JOY_LEFT
+dtoverlay=gpio-key,gpio=26,keycode=547,label=JOY_RIGHT
+dtoverlay=gpio-key,gpio=13,keycode=707,label=JOY_PRESS
+dtoverlay=gpio-key,gpio=21,keycode=704,label=KEY1
+dtoverlay=gpio-key,gpio=20,keycode=705,label=KEY2
+dtoverlay=gpio-key,gpio=16,keycode=706,label=KEY3
